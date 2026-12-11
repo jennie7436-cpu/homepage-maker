@@ -99,10 +99,10 @@ body.owner .owner-only{display:block}
     <label>프로필·강사 소개 글 붙여넣기 <span class="opt">(선택)</span></label>
     <textarea data-k="srcProfile" style="min-height:90px" placeholder="블로그 프로필, 인스타 소개, 강사 소개서 등을 그대로 복사해서 붙여 넣어 주세요."></textarea>
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-      <button type="button" data-act="quickFill">⚡ 바로 채우기</button>
-      <button type="button" class="main" data-act="aiFill">🤖 AI로 글 써 받기</button>
+      <button type="button" data-act="quickFill">⚡ 연락처 자동 채우기</button>
+      <button type="button" class="main" data-act="aiFill">🤖 AI로 자동 글쓰기</button>
     </div>
-    <p class="hint">⚡ 바로 채우기: 붙여 넣은 글에서 전화·이메일·링크·경력을 찾아 빈칸에 넣어요.<br>🤖 AI로 글 써 받기: 무료 Claude·ChatGPT가 블로그를 읽고 소개글·첫 화면 문구·프로그램까지 써 줘요.</p>
+    <p class="hint">⚡ 연락처 자동 채우기: 붙여 넣은 글에서 전화·이메일·링크·경력을 찾아 빈칸에 넣어요.<br>🤖 AI로 자동 글쓰기: 무료 Claude·ChatGPT가 블로그를 읽고 소개글·첫 화면 문구·프로그램까지 써 줘요.</p>
   </fieldset>
 
   <fieldset>
@@ -665,7 +665,7 @@ function quickFill(){
   Object.entries(got).forEach(([k,v])=>{ if(!String(D[k]||'').trim()){ D[k]=v; done.push(NAMES[k]); } });
   save(); refresh();
   if(done.length) toast(done.join(' · ')+' 칸을 채웠어요', 3200);
-  else toast('새로 채울 빈칸이 없거나, 찾은 정보가 없어요. 🤖 AI로 글 써 받기를 써 보세요', 3600);
+  else toast('새로 채울 빈칸이 없거나, 찾은 정보가 없어요. 🤖 AI로 자동 글쓰기를 써 보세요', 3600);
 }
 function aiPromptText(){
   const M=moodOf(D);
@@ -706,7 +706,7 @@ ${String(D.srcProfile||'').trim()||'(없음)'}
 }
 function showAiFill(){
   if(!String(D.srcProfile||'').trim() && !lines(D.srcLinks).length){ toast('주소나 프로필 글을 먼저 넣어 주세요', 2600); return; }
-  modal(`<h3>🤖 AI로 글 써 받기 (무료)</h3>
+  modal(`<h3>🤖 AI로 자동 글쓰기 (무료)</h3>
     <p><b>①</b> 아래 요청문을 복사해요.<br><b>②</b> <a href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a> 또는 <a href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a>를 열어 붙여 넣고 보내요.<br><b>③</b> AI가 준 답을 통째로 복사해서 맨 아래 칸에 붙여 넣고 [채우기]를 눌러요.</p>
     <pre class="req" id="aiPrompt" style="max-height:24vh">${hEsc(aiPromptText())}</pre>
     <div class="btns" style="justify-content:flex-start;margin-top:8px"><button type="button" class="main" data-act="copyAi">① 요청문 복사</button></div>
@@ -1050,7 +1050,7 @@ window.__selfTest = function(){
   ok('홈페이지 글', s.includes('<title>테스트')&&s.includes('data-start="1055"')&&s.includes('tel:01012345678')&&!s.includes('undefined'));
   Object.keys(MOODS).forEach(k=>ok('분위기 '+k, buildSite(Object.assign(blank(),{org:'x',mood:k}),()=>'').includes(MOODS[k].accent)));
   const ex=extractInfo('홍길동 강사\n- 아로마테라피 강사 8년\n- OO교육청 교사 연수\n연락 010 1234 5678 / a@b.com\nhttps://pf.kakao.com/_abc https://blog.naver.com/xyz','');
-  ok('바로 채우기', ex.phone==='010-1234-5678'&&ex.email==='a@b.com'&&ex.kakao==='https://pf.kakao.com/_abc'&&ex.blog==='https://blog.naver.com/xyz'&&ex.career.split('\n').length===3, JSON.stringify(ex));
+  ok('연락처 자동 채우기', ex.phone==='010-1234-5678'&&ex.email==='a@b.com'&&ex.kakao==='https://pf.kakao.com/_abc'&&ex.blog==='https://blog.naver.com/xyz'&&ex.career.split('\n').length===3, JSON.stringify(ex));
   const pj=parseAiAnswer('네, 써 드릴게요!\n```json\n{"org":"A","heroTitle":"가\\n나","career":["x","y"],"programs":[{"icon":"🌿","title":"P","desc":"d"}],}\n```');
   ok('AI 답 읽기', pj.org==='A'&&pj.career.length===2&&pj.programs[0].title==='P');
   ok('참고 분위기', buildSite(Object.assign(blank(),{org:'x',mood:'ref',refMood:{accent:'#123456'}}),()=>'').includes('#123456'));
