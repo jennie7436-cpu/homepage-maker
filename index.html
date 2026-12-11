@@ -198,7 +198,7 @@ body.owner .owner-only{display:block}
 
   <fieldset class="owner-only">
     <legend>🔑 파트너 승인 코드 만들기 (대표용)</legend>
-    <p class="hint">승인한 파트너에게만 코드를 알려 주세요. 파트너는 이름·회원번호·코드를 넣으면 파일을 받을 수 있어요.</p>
+    <p class="hint">파트너는 성명·회원번호로 확인돼요(구글시트 명단, 없으면 승인 대기). 인터넷 확인이 안 될 때만 이 코드를 알려 주세요.</p>
     <label>파트너 회원번호</label>
     <div style="display:flex;gap:6px"><input type="text" id="codeMember" inputmode="numeric"><button type="button" class="sm" data-act="makeCode">코드 만들기</button></div>
     <p id="codeOut" style="font-size:18px;font-weight:700;margin:8px 0 0"></p>
@@ -555,6 +555,15 @@ const digits = s => String(s||'').replace(/\D/g,'');
 const memberKey = s => digits(s).replace(/^0+/,'');
 /* 홈페이지 만들기 전용 코드 (서류작성기·제안서 코드와 다름) */
 function siteCode(member){ return String(hash53(SECRET+'|site|'+memberKey(member))%1000000).padStart(6,'0'); }
+/* 회원 확인: 아로마 제안서처럼 구글시트 명단(Apps Script 'forms')으로 성명·회원번호 확인. 통과하면 이 기기에 siteCode 저장 */
+const APPROVE_API='https://script.google.com/macros/s/AKfycbyBySsfc4BLMN6Y3mmD2rX9mz5JOSd3cCI5Jd1ffJjNtdRj20DU6JW0Nja3uJEYL-zf/exec';
+function formsCode(member){ return String(hash53(SECRET+'|forms|'+memberKey(member))%1000000).padStart(6,'0'); }
+async function askServerOnce(body){
+  const ctl=typeof AbortController!=='undefined'?new AbortController():null; const t=setTimeout(()=>ctl&&ctl.abort(),20000);
+  try{ const r=await fetch(APPROVE_API,{method:'POST',body:JSON.stringify(body),signal:ctl?ctl.signal:undefined,redirect:'follow'}); if(!r.ok) throw new Error('http_'+r.status); return await r.json(); }
+  finally{ clearTimeout(t); }
+}
+async function askServer(body){ try{ return await askServerOnce(body); }catch(e){ await new Promise(r=>setTimeout(r,1500)); return await askServerOnce(body); } }
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -572,21 +581,25 @@ $('#mbg').addEventListener('click', e=>{ if(e.target.id==='mbg' || e.target.data
 
 function needVerify(){ if(approved()) return false; showVerify(); return true; }
 function showVerify(){
-  modal(`<h3>🔐 승인된 파트너 확인</h3>
-    <p>이 프로그램은 승인받은 파트너만 쓸 수 있어요. 대표님께 받은 <b>승인 코드</b>를 넣어 주세요. 한 번 확인하면 이 기기에서 계속 쓸 수 있어요.</p>
+  modal(`<h3>🔐 파트너 회원 확인</h3>
+    <p>도테라 <b>성명</b>과 <b>회원번호</b>로 한 번만 확인하면 이 기기에서 계속 쓸 수 있어요.</p>
     <p class="hint">확인 전에도 입력과 미리보기는 할 수 있어요.</p>
     <label>성명</label><input type="text" id="vName" value="${hEsc(RC.name||D.name||'')}">
     <label>도테라 회원번호</label><input type="text" id="vId" inputmode="numeric" value="${hEsc(RC.id||'')}">
-    <label>승인 코드 (6자리)</label><input type="text" id="vCode" inputmode="numeric" maxlength="6">
     <p id="vMsg" class="vmsg"></p>
-    <div class="btns"><button type="button" data-close>닫기</button><button type="button" class="main" id="vOk">확인</button></div>`);
-  $('#vOk').onclick=()=>{
-    const name=$('#vName').value.trim(), id=digits($('#vId').value), c=digits($('#vCode').value), m=$('#vMsg');
-    if(!name){ m.textContent='성명을 넣어 주세요'; m.className='vmsg err'; return; }
-    if(id.length<4){ m.textContent='회원번호를 숫자로 넣어 주세요'; m.className='vmsg err'; return; }
-    if(c.length!==6 || c!==siteCode(id)){ m.textContent='코드가 이 회원번호와 맞지 않아요. 대표님께 코드를 받아 주세요.'; m.className='vmsg err'; return; }
-    RC={name:name.replace(/\s/g,''), id, code:c}; store.set('rc',RC); closeModal(); refresh(); toast(RC.name+' 님, 확인됐어요', 2600);
-  };
+    <details id="vCodeBox"><summary>승인 코드를 받으셨나요?</summary><label>승인 코드 (6자리)</label><input type="text" id="vCode" inputmode="numeric" maxlength="6"><div class="btns" style="justify-content:flex-start"><button type="button" id="vCodeOk">코드로 확인</button></div></details>
+    <div class="btns"><button type="button" data-close>닫기</button><button type="button" class="main" id="vAsk">확인 요청</button></div>`);
+  const say=(t,l)=>{ const m=$('#vMsg'); m.textContent=t; m.className='vmsg '+(l||''); };
+  const read=()=>{ const name=$('#vName').value.trim(), id=digits($('#vId').value); if(!name){ say('성명을 넣어 주세요','err'); return null; } if(id.length<4){ say('회원번호를 숫자로 넣어 주세요','err'); return null; } return {name,id}; };
+  const accept=v=>{ RC={name:v.name.replace(/\s/g,''), id:v.id, code:siteCode(v.id)}; store.set('rc',RC); closeModal(); refresh(); toast(RC.name+' 님, 확인됐어요', 2600); };
+  $('#vAsk').onclick=async()=>{ const v=read(); if(!v) return; const b=$('#vAsk'); b.disabled=true; say('명단에서 확인하고 있어요… (최대 20초)');
+    try{ const r=await askServer({action:'forms', memberNo:v.id, name:v.name});
+      if(r && r.ok && r.code===formsCode(v.id)) accept(v);
+      else if(r && r.reason==='pending'){ say('명단에서 확인되지 않아 승인 요청을 올렸어요. 이름·번호가 맞는지 확인해 주시고, 승인되면 다시 [확인 요청]을 눌러 주세요.','err'); $('#vCodeBox').open=true; }
+      else say('확인하지 못했어요 ('+((r&&r.reason)||'응답 오류')+'). 잠시 후 다시 해 주세요.','err');
+    }catch(e){ say('연결이 안 돼요. 인터넷을 확인하고 다시 눌러 주세요. 승인 코드를 받았다면 아래에 넣어 주세요.','err'); $('#vCodeBox').open=true; }
+    finally{ b.disabled=false; } };
+  $('#vCodeOk').onclick=()=>{ const v=read(); if(!v) return; const c=digits($('#vCode').value); if(c.length===6 && c===siteCode(v.id)) accept(v); else say('코드가 이 회원번호와 맞지 않아요','err'); };
 }
 
 /* ================= 입력값 ================= */
